@@ -32,6 +32,10 @@ export const metadata: Metadata = {
 
   applicationName: "Khushi Templates",
 
+  verification: {
+    google: "WoNCT879h9lf-U32AEhJU3QwS9EJEgW7EMNX5RL_TZg",
+  },
+
   keywords: [
     "Free CapCut templates",
     "Free VN templates",
