@@ -8,30 +8,6 @@ import { slugify } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
-function getDatabaseError(e: unknown) {
-  const error = e as {
-    message?: string;
-    code?: string;
-    cause?: {
-      message?: string;
-      code?: string;
-      detail?: string;
-      table?: string;
-      column?: string;
-    };
-  };
-
-  const dbError = error?.cause;
-
-  return {
-    message: dbError?.message || error?.message || "Unknown database error",
-    code: dbError?.code || error?.code || null,
-    detail: dbError?.detail || null,
-    table: dbError?.table || null,
-    column: dbError?.column || null,
-  };
-}
-
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
@@ -56,7 +32,9 @@ export async function GET(req: Request) {
     const conds = [];
 
     if (status !== "all") {
-      conds.push(eq(templates.status, status as "published" | "draft"));
+      conds.push(
+        eq(templates.status, status as "published" | "draft")
+      );
     }
 
     if (platform === "capcut" || platform === "vn") {
@@ -99,7 +77,9 @@ export async function GET(req: Request) {
       .offset(offset);
 
     const countRes = await db
-      .select({ c: sql<number>`count(*)::int` })
+      .select({
+        c: sql<number>`count(*)::int`,
+      })
       .from(templates)
       .where(where);
 
@@ -112,15 +92,10 @@ export async function GET(req: Request) {
       pages: Math.max(1, Math.ceil(total / limit)),
     });
   } catch (e: unknown) {
-    const details = getDatabaseError(e);
-
-    console.error("GET /api/templates database error:", details);
+    console.error("GET /api/templates error:", e);
 
     return NextResponse.json(
-      {
-        error: "Failed to load templates",
-        details,
-      },
+      { error: "Failed to load templates" },
       { status: 500 }
     );
   }
@@ -146,7 +121,10 @@ export async function POST(req: Request) {
 
     if (!/^[a-z0-9-]+$/.test(slug)) {
       return NextResponse.json(
-        { error: "Slug must be lowercase letters, numbers and hyphens" },
+        {
+          error:
+            "Slug must be lowercase letters, numbers and hyphens",
+        },
         { status: 400 }
       );
     }
@@ -155,7 +133,18 @@ export async function POST(req: Request) {
     const category = String(b.category || "Trending").trim();
 
     const categorySlug =
-      String(b.categorySlug || slugify(category)).trim() || "trending";
+      String(b.categorySlug || slugify(category)).trim() ||
+      "trending";
+
+    const tags = Array.isArray(b.tags)
+      ? b.tags.map(String).slice(0, 12)
+      : typeof b.tags === "string"
+        ? b.tags
+            .split(",")
+            .map((s: string) => s.trim())
+            .filter(Boolean)
+            .slice(0, 12)
+        : [];
 
     const rows = await db
       .insert(templates)
@@ -169,11 +158,7 @@ export async function POST(req: Request) {
         thumbnailUrl: String(b.thumbnailUrl || ""),
         previewVideoUrl: String(b.previewVideoUrl || ""),
         officialTemplateUrl: String(b.officialTemplateUrl || ""),
-        tags: Array.isArray(b.tags)
-          ? b.tags.map(String).slice(0, 12)
-          : typeof b.tags === "string"
-            ? b.tags.split(",").map((s: string) => s.trim()).filter(Boolean).slice(0, 12)
-            : [],
+        tags,
         isFeatured: Boolean(b.isFeatured),
         isTrending: Boolean(b.isTrending),
         status: b.status === "draft" ? "draft" : "published",
@@ -181,7 +166,10 @@ export async function POST(req: Request) {
       })
       .returning();
 
-    return NextResponse.json({ item: rows[0] }, { status: 201 });
+    return NextResponse.json(
+      { item: rows[0] },
+      { status: 201 }
+    );
   } catch (e: unknown) {
     if (e instanceof Error && e.message === "UNAUTHORIZED") {
       return NextResponse.json(
@@ -190,16 +178,19 @@ export async function POST(req: Request) {
       );
     }
 
-    const details = getDatabaseError(e);
-    console.error("POST /api/templates database error:", details);
+    console.error("POST /api/templates error:", e);
 
-    const message = details.message.toLowerCase();
-    const duplicate = details.code === "23505" || message.includes("unique");
+    const message = e instanceof Error ? e.message : String(e);
+
+    const duplicate =
+      message.toLowerCase().includes("unique") ||
+      message.includes("23505");
 
     return NextResponse.json(
       {
-        error: duplicate ? "Slug already exists" : "Failed to create template",
-        details,
+        error: duplicate
+          ? "Slug already exists"
+          : "Failed to create template",
       },
       { status: 500 }
     );
