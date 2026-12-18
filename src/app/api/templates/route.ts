@@ -8,6 +8,30 @@ import { slugify } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
+function getDatabaseError(e: unknown) {
+  const error = e as {
+    message?: string;
+    code?: string;
+    cause?: {
+      message?: string;
+      code?: string;
+      detail?: string;
+      table?: string;
+      column?: string;
+    };
+  };
+
+  const dbError = error?.cause;
+
+  return {
+    message: dbError?.message || error?.message || "Unknown database error",
+    code: dbError?.code || error?.code || null,
+    detail: dbError?.detail || null,
+    table: dbError?.table || null,
+    column: dbError?.column || null,
+  };
+}
+
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
@@ -25,20 +49,14 @@ export async function GET(req: Request) {
 
     const limit = Math.min(
       48,
-      Math.max(
-        1,
-        parseInt(url.searchParams.get("limit") || "12", 10)
-      )
+      Math.max(1, parseInt(url.searchParams.get("limit") || "12", 10))
     );
 
     const offset = (page - 1) * limit;
-
     const conds = [];
 
     if (status !== "all") {
-      conds.push(
-        eq(templates.status, status as "published" | "draft")
-      );
+      conds.push(eq(templates.status, status as "published" | "draft"));
     }
 
     if (platform === "capcut" || platform === "vn") {
@@ -65,15 +83,12 @@ export async function GET(req: Request) {
 
     const where = conds.length ? and(...conds) : undefined;
 
-    let orderBy;
-
-    if (sort === "popular") {
-      orderBy = desc(templates.viewsCount);
-    } else if (sort === "oldest") {
-      orderBy = asc(templates.createdAt);
-    } else {
-      orderBy = desc(templates.createdAt);
-    }
+    const orderBy =
+      sort === "popular"
+        ? desc(templates.viewsCount)
+        : sort === "oldest"
+          ? asc(templates.createdAt)
+          : desc(templates.createdAt);
 
     const rows = await db
       .select()
@@ -84,9 +99,7 @@ export async function GET(req: Request) {
       .offset(offset);
 
     const countRes = await db
-      .select({
-        c: sql<number>`count(*)::int`,
-      })
+      .select({ c: sql<number>`count(*)::int` })
       .from(templates)
       .where(where);
 
@@ -99,12 +112,14 @@ export async function GET(req: Request) {
       pages: Math.max(1, Math.ceil(total / limit)),
     });
   } catch (e: unknown) {
-    console.error("GET /api/templates error:", e);
+    const details = getDatabaseError(e);
+
+    console.error("GET /api/templates database error:", details);
 
     return NextResponse.json(
       {
         error: "Failed to load templates",
-        details: e instanceof Error ? e.message : String(e),
+        details,
       },
       { status: 500 }
     );
@@ -116,7 +131,6 @@ export async function POST(req: Request) {
     await requireAdmin();
 
     const b = await req.json();
-
     const title = String(b.title || "").trim();
 
     if (!title) {
@@ -132,10 +146,7 @@ export async function POST(req: Request) {
 
     if (!/^[a-z0-9-]+$/.test(slug)) {
       return NextResponse.json(
-        {
-          error:
-            "Slug must be lowercase letters, numbers and hyphens",
-        },
+        { error: "Slug must be lowercase letters, numbers and hyphens" },
         { status: 400 }
       );
     }
@@ -144,8 +155,7 @@ export async function POST(req: Request) {
     const category = String(b.category || "Trending").trim();
 
     const categorySlug =
-      String(b.categorySlug || slugify(category)).trim() ||
-      "trending";
+      String(b.categorySlug || slugify(category)).trim() || "trending";
 
     const rows = await db
       .insert(templates)
@@ -162,11 +172,7 @@ export async function POST(req: Request) {
         tags: Array.isArray(b.tags)
           ? b.tags.map(String).slice(0, 12)
           : typeof b.tags === "string"
-            ? b.tags
-                .split(",")
-                .map((s: string) => s.trim())
-                .filter(Boolean)
-                .slice(0, 12)
+            ? b.tags.split(",").map((s: string) => s.trim()).filter(Boolean).slice(0, 12)
             : [],
         isFeatured: Boolean(b.isFeatured),
         isTrending: Boolean(b.isTrending),
@@ -175,10 +181,7 @@ export async function POST(req: Request) {
       })
       .returning();
 
-    return NextResponse.json(
-      { item: rows[0] },
-      { status: 201 }
-    );
+    return NextResponse.json({ item: rows[0] }, { status: 201 });
   } catch (e: unknown) {
     if (e instanceof Error && e.message === "UNAUTHORIZED") {
       return NextResponse.json(
@@ -187,19 +190,16 @@ export async function POST(req: Request) {
       );
     }
 
-    console.error("POST /api/templates error:", e);
+    const details = getDatabaseError(e);
+    console.error("POST /api/templates database error:", details);
 
-    const message =
-      e instanceof Error ? e.message : String(e);
-
-    const msg = message.toLowerCase().includes("unique")
-      ? "Slug already exists"
-      : "Failed to create template";
+    const message = details.message.toLowerCase();
+    const duplicate = details.code === "23505" || message.includes("unique");
 
     return NextResponse.json(
       {
-        error: msg,
-        details: message,
+        error: duplicate ? "Slug already exists" : "Failed to create template",
+        details,
       },
       { status: 500 }
     );
