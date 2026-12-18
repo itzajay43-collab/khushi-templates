@@ -18,23 +18,13 @@ export async function GET(req: Request) {
     const sort = url.searchParams.get("sort") || "newest";
     const status = url.searchParams.get("status") || "published";
 
-    const page = Math.max(
-      1,
-      parseInt(url.searchParams.get("page") || "1", 10)
-    );
-
-    const limit = Math.min(
-      48,
-      Math.max(1, parseInt(url.searchParams.get("limit") || "12", 10))
-    );
-
+    const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10));
+    const limit = Math.min(48, Math.max(1, parseInt(url.searchParams.get("limit") || "12", 10)));
     const offset = (page - 1) * limit;
     const conds = [];
 
     if (status !== "all") {
-      conds.push(
-        eq(templates.status, status as "published" | "draft")
-      );
+      conds.push(eq(templates.status, status as "published" | "draft"));
     }
 
     if (platform === "capcut" || platform === "vn") {
@@ -77,9 +67,7 @@ export async function GET(req: Request) {
       .offset(offset);
 
     const countRes = await db
-      .select({
-        c: sql<number>`count(*)::int`,
-      })
+      .select({ c: sql<number>`count(*)::int` })
       .from(templates)
       .where(where);
 
@@ -93,7 +81,6 @@ export async function GET(req: Request) {
     });
   } catch (e: unknown) {
     console.error("GET /api/templates error:", e);
-
     return NextResponse.json(
       { error: "Failed to load templates" },
       { status: 500 }
@@ -121,29 +108,20 @@ export async function POST(req: Request) {
 
     if (!/^[a-z0-9-]+$/.test(slug)) {
       return NextResponse.json(
-        {
-          error:
-            "Slug must be lowercase letters, numbers and hyphens",
-        },
+        { error: "Slug must be lowercase letters, numbers and hyphens" },
         { status: 400 }
       );
     }
 
     const platform = b.platform === "vn" ? "vn" : "capcut";
     const category = String(b.category || "Trending").trim();
-
     const categorySlug =
-      String(b.categorySlug || slugify(category)).trim() ||
-      "trending";
+      String(b.categorySlug || slugify(category)).trim() || "trending";
 
     const tags = Array.isArray(b.tags)
       ? b.tags.map(String).slice(0, 12)
       : typeof b.tags === "string"
-        ? b.tags
-            .split(",")
-            .map((s: string) => s.trim())
-            .filter(Boolean)
-            .slice(0, 12)
+        ? b.tags.split(",").map((s: string) => s.trim()).filter(Boolean).slice(0, 12)
         : [];
 
     const rows = await db
@@ -158,6 +136,7 @@ export async function POST(req: Request) {
         thumbnailUrl: String(b.thumbnailUrl || ""),
         previewVideoUrl: String(b.previewVideoUrl || ""),
         officialTemplateUrl: String(b.officialTemplateUrl || ""),
+        templateCode: String(b.templateCode || "").trim() || null,
         tags,
         isFeatured: Boolean(b.isFeatured),
         isTrending: Boolean(b.isTrending),
@@ -181,16 +160,13 @@ export async function POST(req: Request) {
     console.error("POST /api/templates error:", e);
 
     const message = e instanceof Error ? e.message : String(e);
-
     const duplicate =
       message.toLowerCase().includes("unique") ||
       message.includes("23505");
 
     return NextResponse.json(
       {
-        error: duplicate
-          ? "Slug already exists"
-          : "Failed to create template",
+        error: duplicate ? "Slug already exists" : "Failed to create template",
       },
       { status: 500 }
     );

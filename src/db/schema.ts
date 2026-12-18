@@ -1,3 +1,4 @@
+
 import {
   pgTable,
   serial,
@@ -20,6 +21,7 @@ export const templates = pgTable("templates", {
   thumbnailUrl: text("thumbnail_url").notNull().default(""),
   previewVideoUrl: text("preview_video_url").notNull().default(""),
   officialTemplateUrl: text("official_template_url").notNull().default(""),
+  templateCode: text("template_code"),
   tags: jsonb("tags").$type<string[]>().notNull().default([]),
   isFeatured: boolean("is_featured").notNull().default(false),
   isTrending: boolean("is_trending").notNull().default(false),

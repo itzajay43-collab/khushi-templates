@@ -31,6 +31,7 @@ const EMPTY = {
   thumbnailUrl: "",
   previewVideoUrl: "",
   officialTemplateUrl: "",
+  templateCode: "",
   tags: "",
   isFeatured: false,
   isTrending: false,
@@ -179,6 +180,7 @@ export default function AdminPage() {
       thumbnailUrl: t.thumbnailUrl || "",
       previewVideoUrl: t.previewVideoUrl || "",
       officialTemplateUrl: t.officialTemplateUrl || "",
+      templateCode: t.templateCode || "",
       tags: Array.isArray(t.tags)
         ? (t.tags as string[]).join(", ")
         : "",
@@ -851,6 +853,27 @@ export default function AdminPage() {
                 }
                 placeholder="https://www.capcut.com/t/…"
               />
+            </div>
+
+            <div>
+              <label className="text-[12.5px] font-semibold text-white/70">
+                VN Template Code (VN templates only)
+              </label>
+
+              <input
+                className={input}
+                value={form.templateCode}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    templateCode: e.target.value,
+                  })
+                }
+                placeholder="VN://template?id=940628"
+              />
+              <p className="mt-1 text-[11px] text-[#A1A1AA]">
+                Paste the VN template code or deep link here.
+              </p>
             </div>
 
             <div>
